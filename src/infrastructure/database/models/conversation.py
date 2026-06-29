@@ -21,4 +21,3 @@ class Conversation(Base_schema):
 
     user = relationship("User", back_populates="conversation")
     messages = relationship("Message", back_populates="conversation")
-    summary = relationship("ConversationSummary", back_populates="conversation")

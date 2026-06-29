@@ -48,8 +48,8 @@ class AuthManager:
         
         encoded_jwt = jwt.encode(
             to_encode, 
-            settings.SECTRETS['SECRET_KEY'], 
-            algorithm=settings.SECTRETS['ALGORITHM']
+            settings.SECRETS['SECRET_KEY'], 
+            algorithm=settings.SECRETS['ALGORITHM']
         )
         return encoded_jwt
     
@@ -67,8 +67,8 @@ class AuthManager:
         try:
             payload = jwt.decode(
                 token, 
-                settings.SECTRETS['SECRET_KEY'], 
-                algorithms=[settings.SECTRETS['ALGORITHM']]
+                settings.SECRETS['SECRET_KEY'], 
+                algorithms=[settings.SECRETS['ALGORITHM']]
             )
             return payload
         except jwt.ExpiredSignatureError:

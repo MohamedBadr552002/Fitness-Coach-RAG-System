@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, Integer, String, Text, DateTime, Text, ForeignKey, Boolean
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from .base import Base_schema
@@ -10,7 +10,7 @@ class User(Base_schema):
     __tablename__ = 'users'
     
     id = Column(Integer, primary_key=True, index=True)
-    id_ud = Column(uuid.uuid4)
+    id_ud = Column(String(36), default=lambda: str(uuid.uuid4()))
     username = Column(String(50), unique=True, index=True, nullable=False)
     email = Column(String(100), unique=True, index=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
@@ -20,7 +20,7 @@ class User(Base_schema):
     last_login = Column(DateTime, nullable=True)
     phone = Column(String(20), nullable=True)
     age = Column(Integer, nullable=True)
-    body_desc = Column(Text, nullable=False)  # this field will set by LLM when understand the user inbody pic
+    body_desc = Column(Text, nullable=False, default="")  # this field will set by LLM when understand the user inbody pic
 
 
     conversation = relationship("Conversation", back_populates="user")

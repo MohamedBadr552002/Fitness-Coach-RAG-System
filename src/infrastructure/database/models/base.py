@@ -6,6 +6,6 @@ The database will have three main tables: User, Conversation, and Message. Each 
  """
 
 
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base
 
 Base_schema = declarative_base()

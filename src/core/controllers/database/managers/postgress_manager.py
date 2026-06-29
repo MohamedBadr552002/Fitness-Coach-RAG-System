@@ -9,11 +9,9 @@ from sqlalchemy import create_engine, insert, text, update, delete
 from sqlalchemy.orm import Session
 from sqlalchemy_utils import database_exists, create_database
 
-
-
 from ..db_interace import DatabaseInterface
-from src.infrastructure import User, Conversation, Message,Base_schema
-from utils import AuthManager
+from src.infrastructure import User, Conversation, Message, Base_schema
+from src.core.utils.authentication import AuthManager
 
 
 
@@ -24,13 +22,43 @@ logger = logging.getLogger(__name__)
 class PostgresManager(DatabaseInterface):
     def __init__(self, database_url: str):
         self.DATABASE_URL = database_url
-        # Create the connection engine
-        self.engine = create_engine(self.DATABASE_URL, echo=True) 
+        self.engine = create_engine(self.DATABASE_URL, echo=False)
 
-        self.connect()  # Establish the connection when the manager is initialized
+        self.connect()
+        self.create_tables()
 
-        self.create_tables()  # Create tables if they don't exist
-       
+    def _get_model_for_table(self, table: str):
+        table_name = table.lower().strip()
+        mapping = {
+            "user": User,
+            "users": User,
+            "conversation": Conversation,
+            "conversations": Conversation,
+            "message": Message,
+            "messages": Message,
+        }
+        if table_name not in mapping:
+            raise ValueError(f"Unsupported table: {table}")
+        return mapping[table_name]
+
+    def _prepare_insert_data(self, table: str, data: dict) -> dict:
+        prepared_data = dict(data)
+        table_name = table.lower().strip()
+
+        if table_name in {"user", "users"} and "password" in prepared_data:
+            prepared_data["hashed_password"] = AuthManager.hash_password(prepared_data.pop("password"))
+
+        if table_name in {"user", "users"} and "body_desc" not in prepared_data:
+            prepared_data["body_desc"] = ""
+
+        if table_name in {"conversation", "conversations"} and prepared_data.get("start_time") == "NOW()":
+            prepared_data["start_time"] = datetime.utcnow()
+
+        if table_name in {"message", "messages"} and prepared_data.get("timestamp") == "NOW()":
+            prepared_data["timestamp"] = datetime.utcnow()
+
+        return prepared_data
+
     def connect(self) -> None:
         """
         Establish a connection to the PostgreSQL database.
@@ -39,16 +67,16 @@ class PostgresManager(DatabaseInterface):
             # Check if the database exists, if not, create it
             if not database_exists(self.engine.url):
                 create_database(self.engine.url)
-                logger.info(f"Database created at {self.DATABASE_URL}")
+                logger.info("Database created at %s", self.DATABASE_URL)
             else:
-                logger.info(f"Database already exists at {self.DATABASE_URL}")
+                logger.info("Database already exists at %s", self.DATABASE_URL)
 
             # Test the connection
             with self.engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
                 logger.info("Successfully connected to the PostgreSQL database.")
         except Exception as e:
-            logger.error(f"Error connecting to the PostgreSQL database: {e}")
+            logger.error("Error connecting to the PostgreSQL database: %s", e)
             raise
 
     
@@ -60,7 +88,7 @@ class PostgresManager(DatabaseInterface):
             self.engine.dispose()
             logger.info("Successfully disconnected from the PostgreSQL database.")
         except Exception as e:
-            logger.error(f"Error disconnecting from the PostgreSQL database: {e}")
+            logger.error("Error disconnecting from the PostgreSQL database: %s", e)
             raise
 
         
@@ -73,55 +101,40 @@ class PostgresManager(DatabaseInterface):
         try:
             with self.engine.connect() as connection:
                 result = connection.execute(text(query))
-                # Convert the result to a list of dictionaries
-                results_list = [dict(row) for row in result]
+                results_list = [dict(row) for row in result.mappings()]
                 return results_list
         except Exception as e:
-            logger.error(f"Error executing query: {e}")
+            logger.error("Error executing query: %s", e)
             raise
 
     
     def insert(self, table: str, data: dict) -> None:
+        model = self._get_model_for_table(table)
+        prepared_data = self._prepare_insert_data(table, data)
 
         # Use a database connection block
         with self.engine.connect() as connection:
-            # Construct the insert statement mapping to the User table metadata
-            stmt = insert(User.__table__)
-            
-            # use Authentication module to hash the password before inserting it into the database
-            if 'password' in data:
-                data['password'] = AuthManager.hash_password(data['password'])
-
-            # Execute the insert and pass the list of parameters
-            connection.execute(stmt, data)
-            
-            # Explicitly commit the transaction
+            stmt = insert(model.__table__)
+            connection.execute(stmt, prepared_data)
             connection.commit()
 
 
 
     
     def update(self, table: str, data: dict, condition: str) -> None:
-        # Use a database connection block
+        model = self._get_model_for_table(table)
+
         with self.engine.connect() as connection:
-            # Construct the update statement mapping to the User table metadata
-            stmt = update(User.__table__).where(text(condition)).values(**data)
-            
-            # Execute the update statement
+            stmt = update(model.__table__).where(text(condition)).values(**data)
             connection.execute(stmt)
-            
-            # Explicitly commit the transaction
             connection.commit()
 
     
     def delete(self, table: str, condition: str) -> None:
+        model = self._get_model_for_table(table)
 
-        # Use a database connection block
         with self.engine.connect() as connection:
-            # Construct the delete statement mapping to the User table metadata
-            stmt = delete(User.__table__).where(text(condition))
-            
-            # Execute the delete statement
+            stmt = delete(model.__table__).where(text(condition))
             connection.execute(stmt)
             
             # Explicitly commit the transaction
@@ -155,23 +168,26 @@ class PostgresManager(DatabaseInterface):
     
     def get_user_by_id(self, user_id: int) -> User:
         """Retrieve user by ID."""
-        return self.execute_query(f"SELECT * FROM user WHERE id = {user_id}")
+        users = self.execute_query(f"SELECT * FROM users WHERE id = {user_id}")
+        return users[0] if users else None
 
     
     def get_user_by_username(self, username: str) -> User:
-       return self.execute_query(f"SELECT * FROM user WHERE username = '{username}'")
+        users = self.execute_query(f"SELECT * FROM users WHERE username = '{username}'")
+        return users[0] if users else None
 
     
     def get_user_by_email(self, email: str) -> User:
         """Retrieve user by email."""
-        return self.execute_query(f"SELECT * FROM user WHERE email = '{email}'")
+        users = self.execute_query(f"SELECT * FROM users WHERE email = '{email}'")
+        return users[0] if users else None
 
     
     
     def authenticate_user(self, username: str, password: str) -> User:
         """Authenticate user with username and password. Returns user if valid, None otherwise."""
         user = self.get_user_by_username(username)
-        if user and AuthManager.verify_password(password, user['password']):
+        if user and AuthManager.verify_password(password, user.get('hashed_password') or user.get('password')):
             return user
         return None
 
@@ -198,7 +214,7 @@ class PostgresManager(DatabaseInterface):
     
     def get_all_users(self, skip: int = 0, limit: int = 100):
         """Get all users with pagination."""
-        return self.execute_query(f"SELECT * FROM user OFFSET {skip} LIMIT {limit}")
+        return self.execute_query(f"SELECT * FROM users OFFSET {skip} LIMIT {limit}")
     
 
     # ============ CONVERSATION OPERATIONS ============
@@ -208,7 +224,7 @@ class PostgresManager(DatabaseInterface):
         """Retrieve a conversation by ID with eager loaded messages."""
         session = self.get_session()
         try:
-            conversation = session.query(Conversation).filter(Conversation.id == conversation_id).first()
+            conversation = session.query(Conversation).filter(Conversation.conversation_id == conversation_id).first()
             if conversation:
                 # Eager load messages
                 conversation.messages = session.query(Message).filter(Message.conversation_id == conversation_id).all()
@@ -220,7 +236,7 @@ class PostgresManager(DatabaseInterface):
     
     def create_conversation(self, conversation_id: str, user_id: int) -> Conversation:
         """Create a new conversation."""
-        self.insert("conversation", {"id": conversation_id, "user_id": user_id, "start_time": "NOW()"})
+        self.insert("conversation", {"conversation_id": conversation_id, "user_id": user_id, "start_time": "NOW()"})
         return self.get_conversation(conversation_id)
     
     
@@ -258,9 +274,9 @@ class PostgresManager(DatabaseInterface):
         """Mark conversation as ended."""
         session = self.get_session()
         try:
-            conversation = session.query(Conversation).filter(Conversation.id == conversation_id).first()
+            conversation = session.query(Conversation).filter(Conversation.conversation_id == conversation_id).first()
             if conversation:
-                conversation.end_time = "NOW()"
+                conversation.end_time = datetime.utcnow()
                 session.commit()
             return conversation
         finally:
@@ -272,7 +288,7 @@ class PostgresManager(DatabaseInterface):
         """Update conversation fields."""
         session = self.get_session()
         try:
-            conversation = session.query(Conversation).filter(Conversation.id == conversation_id).first()
+            conversation = session.query(Conversation).filter(Conversation.conversation_id == conversation_id).first()
             if conversation:
                 for key, value in kwargs.items():
                     setattr(conversation, key, value)
@@ -286,7 +302,7 @@ class PostgresManager(DatabaseInterface):
         """Delete a conversation and its messages."""
         session = self.get_session()
         try:
-            conversation = session.query(Conversation).filter(Conversation.id == conversation_id).first()
+            conversation = session.query(Conversation).filter(Conversation.conversation_id == conversation_id).first()
             if conversation:
                 session.delete(conversation)
                 session.commit()
@@ -304,7 +320,8 @@ class PostgresManager(DatabaseInterface):
             message = Message(conversation_id=conversation_id, sender=sender, content=content, urgency=urgency)
             session.add(message)
             session.commit()
-            return message
+            session.refresh(message)
+            return session.query(Message).filter(Message.id == message.id).one()
         finally:
             session.close()
 

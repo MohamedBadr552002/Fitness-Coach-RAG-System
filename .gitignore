@@ -6,7 +6,7 @@
 
 
 # the directory where the chatbot will store its data (logs, models, etc.)
-./data
+./assets
 ./notebook
 # Any .md or txt files starting with "."
 .*.md

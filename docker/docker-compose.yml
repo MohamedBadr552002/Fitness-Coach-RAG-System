@@ -1,0 +1,18 @@
+services:
+  User_atabase:
+    image: postgres:latest
+    container_name: fitness-coach-user-database
+    restart: always
+    environment:
+      - POSTGRES_USER: admin
+      - POSTGRES_PASSWARD: admin-pass
+      - POSTGRES_DB: fitness-coach-user-db
+    ports:
+      - "5432:5432"
+    volumes:
+      - ../assets/postgres-db:/var/lib/postgresql/data
+
+
+
+volumes:
+  postgres-data:

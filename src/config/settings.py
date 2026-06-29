@@ -9,11 +9,14 @@ from dotenv import load_dotenv
 load_dotenv()  # Load environment variables from .env file
 
 class settings:
+
+    APP ={}
+    DB = {}
+    SECRETS = {}
+
     def __init__(self):
         # initiate dect variables
-        self.APP ={}
-        self.DB = {}
-        self.SECTRETS = {}
+
 
         # Load settings from environment variables
         self.load_app_settings()
